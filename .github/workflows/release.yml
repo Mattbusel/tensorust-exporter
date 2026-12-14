@@ -65,6 +65,8 @@ jobs:
           (cd dist && sha256sum * > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes "Images: docker.io/tensorust/tensorust-exporter:$v, ghcr.io/mattbusel/tensorust-exporter:$v. Helm: helm repo add tensorust https://mattbusel.github.io/tensorust-exporter"
   chart:
+    # Packages the chart at the tag's version, attaches it to the release and adds it to the
+    # chart repository index on the gh-pages branch (GitHub Pages).
     needs: [image, binaries]
     runs-on: ubuntu-latest
     permissions:
@@ -73,12 +75,23 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - run: |
+      - uses: azure/setup-helm@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          sed -i "s#tensorust/tensorust-exporter:[0-9][0-9.]*#tensorust/tensorust-exporter:$v#" charts/tensorust-exporter/Chart.yaml
+          helm lint charts/tensorust-exporter
+          helm package charts/tensorust-exporter --version "$v" --app-version "$v" -d dist
+          gh release upload "$GITHUB_REF_NAME" dist/*.tgz --clobber
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - uses: azure/setup-helm@v4
-      - uses: helm/chart-releaser-action@v1.7.0
-        with:
-          skip_existing: true
-        env:
-          CR_TOKEN: ${{ github.token }}
+          git fetch origin gh-pages
+          git worktree add pages origin/gh-pages
+          if [ -f pages/index.yaml ]; then merge="--merge pages/index.yaml"; else merge=""; fi
+          helm repo index dist --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" $merge
+          cp dist/index.yaml pages/index.yaml
+          cd pages
+          git add index.yaml
+          git commit -m "Chart tensorust-exporter $v"
+          git push origin HEAD:gh-pages

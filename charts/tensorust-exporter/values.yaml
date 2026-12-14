@@ -1,0 +1,63 @@
+image:
+  repository: docker.io/tensorust/tensorust-exporter
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Sources to export: prices (LLM API prices per model), changes (LLM price change counts),
+# tfr (FAA Temporary Flight Restriction counts).
+sources: [prices, changes, tfr]
+# Only export prices of these providers (empty: all). Example: [openai, anthropic, google]
+providers: []
+refreshInterval: 1h
+
+# llm-prices Pro: the live table (refreshed hourly) and the price change log by provider and
+# model. Without a key the free, signed llm-prices release table is used.
+# Keys: https://prices.tensorust.com/?channel=helm#pricing
+pro:
+  # Name of an existing Secret holding the key, and the key inside it.
+  existingSecret: ""
+  secretKey: LLM_PRICES_KEY
+  # Or the key itself (stored in a Secret this chart creates).
+  key: ""
+
+replicaCount: 1
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+service:
+  type: ClusterIP
+  port: 9877
+  annotations: {}
+
+# Annotations for clusters that scrape by annotation.
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "9877"
+  prometheus.io/path: /metrics
+
+# A ServiceMonitor for the Prometheus Operator.
+serviceMonitor:
+  enabled: false
+  interval: 5m
+  labels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

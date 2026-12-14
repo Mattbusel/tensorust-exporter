@@ -1,0 +1,52 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: live sources (free table, change log status, TFR list)
+        env:
+          TENSORUST_LIVE: '1'
+        run: go test -run TestLive -v ./...
+  e2e:
+    # Builds the image, installs the chart on a kind cluster and scrapes /metrics.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - run: helm lint charts/tensorust-exporter
+      - run: docker build -t docker.io/tensorust/tensorust-exporter:ci --build-arg VERSION=ci .
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+      - run: kind load docker-image docker.io/tensorust/tensorust-exporter:ci --name ci
+      - run: helm install te charts/tensorust-exporter --set image.tag=ci --set image.pullPolicy=Never --wait --timeout 180s
+      - name: diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -o wide
+          kubectl describe pods
+          kubectl logs -l app.kubernetes.io/name=tensorust-exporter --tail=100 || true
+      - name: scrape
+        run: |
+          kubectl port-forward svc/te-tensorust-exporter 9877:9877 &
+          pf=$!
+          for i in $(seq 1 30); do curl -sf localhost:9877/healthz && break; sleep 2; done
+          for i in $(seq 1 30); do curl -s localhost:9877/metrics > metrics.txt; grep -q '^faa_tfr_total' metrics.txt && grep -q '^llm_price_usd' metrics.txt && break; sleep 2; done
+          kill $pf
+          grep -E '^llm_price_usd_per_million_tokens\{kind="input",model="gpt-4o",provider="openai"' metrics.txt
+          grep -E '^faa_tfr_total [0-9]+' metrics.txt
+          grep -E '^llm_price_changes_total [0-9]+' metrics.txt
+          grep -E '^tensorust_exporter_source_up\{source="prices"\} 1' metrics.txt
+          echo "price series: $(grep -c '^llm_price_usd_per_million_tokens' metrics.txt)"

@@ -1,0 +1,32 @@
+apiVersion: v2
+name: tensorust-exporter
+description: Prometheus exporter for LLM API prices (per model, input/output/cache/batch/tier), LLM price change counts and FAA TFR counts.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Mattbusel/tensorust-exporter
+sources:
+  - https://github.com/Mattbusel/tensorust-exporter
+keywords:
+  - prometheus
+  - exporter
+  - llm
+  - llm-prices
+  - finops
+  - openai
+  - anthropic
+  - tfr
+  - faa
+maintainers:
+  - name: Tensorust LLC
+    url: https://tensorust.com
+icon: https://raw.githubusercontent.com/Mattbusel/tensorust-exporter/main/charts/tensorust-exporter/icon.svg
+annotations:
+  artifacthub.io/license: MIT
+  artifacthub.io/category: monitoring-logging
+  artifacthub.io/links: |
+    - name: llm-prices Pro (live table, change log)
+      url: https://prices.tensorust.com/?channel=helm
+  artifacthub.io/images: |
+    - name: tensorust-exporter
+      image: docker.io/tensorust/tensorust-exporter:0.1.0

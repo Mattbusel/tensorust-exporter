@@ -1,0 +1,11 @@
+tensorust-exporter serves /metrics on port {{ .Values.service.port }}:
+
+  kubectl port-forward svc/{{ include "tensorust-exporter.fullname" . }} {{ .Values.service.port }}
+  curl -s localhost:{{ .Values.service.port }}/metrics | grep llm_price_usd_per_million_tokens
+
+{{- if not (or .Values.pro.existingSecret .Values.pro.key) }}
+
+Prices come from the free llm-prices release table. For the live table (refreshed hourly)
+and the price change log by provider and model, set pro.existingSecret or pro.key:
+https://prices.tensorust.com/?channel=helm#pricing
+{{- end }}

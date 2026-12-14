@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tensorust-exporter.fullname" . }}
+  labels:
+    {{- include "tensorust-exporter.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "tensorust-exporter.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tensorust-exporter.selector" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: exporter
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: SOURCES
+              value: {{ join "," .Values.sources | quote }}
+            - name: PROVIDERS
+              value: {{ join "," .Values.providers | quote }}
+            - name: REFRESH_INTERVAL
+              value: {{ .Values.refreshInterval | quote }}
+            {{- if or .Values.pro.existingSecret .Values.pro.key }}
+            - name: LLM_PRICES_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tensorust-exporter.secretName" . }}
+                  key: {{ .Values.pro.secretKey }}
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: 9877
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
